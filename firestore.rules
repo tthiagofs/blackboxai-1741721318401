@@ -14,8 +14,8 @@ service cloud.firestore {
       // Permitir leitura individual apenas para o próprio usuário ou admin
       allow read: if request.auth != null && (request.auth.uid == userId || isAdmin());
       
-      // Permitir escrita apenas para o próprio usuário
-      allow write, update: if request.auth != null && request.auth.uid == userId;
+      // Permitir escrita pelo próprio usuário ou admin
+      allow write, update: if request.auth != null && (request.auth.uid == userId || isAdmin());
       
       // Permitir listar todos os usuários apenas para admin
       allow list: if isAdmin();
@@ -104,7 +104,8 @@ service cloud.firestore {
       
       // Apenas admin pode criar novos convites
       allow create: if request.auth != null && 
-                      get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+                      (request.auth.token.email == 'thiagofelipefreire0810@gmail.com' ||
+                       get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
     }
     
     // Regras para coleção de relatórios

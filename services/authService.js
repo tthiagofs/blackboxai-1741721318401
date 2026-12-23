@@ -29,7 +29,10 @@ export class AuthService {
                 
                 // Buscar dados do usuário no Firestore
                 try {
-                    const userData = await this.getUserData(user.uid);
+                    let userData = await this.getUserData(user.uid);
+                    if (!userData) {
+                        userData = await this.ensureUserDocument(user);
+                    }
                     console.log('👤 Dados do usuário carregados:', userData);
                     this.currentUser = { ...user, ...userData };
                     
@@ -54,11 +57,14 @@ export class AuthService {
             
             console.log('✅ Login realizado com sucesso!', user.email);
             
-            // Buscar dados completos do usuário
-            const userData = await this.getUserData(user.uid);
+            // Buscar dados completos do usuário (auto-provisiona se criado direto no Firebase Auth)
+            let userData = await this.getUserData(user.uid);
+            if (!userData) {
+                userData = await this.ensureUserDocument(user);
+            }
             
             // Verificar se conta está ativa
-            if (!userData.isActive) {
+            if (userData && userData.isActive === false) {
                 await this.logout();
                 throw new Error('Conta desativada. Entre em contato com o administrador.');
             }
@@ -172,12 +178,35 @@ export class AuthService {
         }
     }
 
+    // Criar documento do usuário no Firestore caso tenha sido criado direto no Firebase Auth
+    async ensureUserDocument(user) {
+        try {
+            const defaultName = user.displayName || (user.email ? user.email.split('@')[0] : 'Usuário');
+            const isAdminEmail = user.email === 'thiagofelipefreire0810@gmail.com';
+            const newUserData = {
+                name: defaultName,
+                email: user.email || '',
+                profilePhoto: user.photoURL || null,
+                role: isAdminEmail ? 'admin' : 'user',
+                isActive: true,
+                createdAt: serverTimestamp(),
+                lastLogin: serverTimestamp()
+            };
+            await setDoc(doc(db, 'users', user.uid), newUserData, { merge: true });
+            console.log('✅ Documento do usuário criado automaticamente no Firestore:', user.email);
+            return { uid: user.uid, ...newUserData };
+        } catch (error) {
+            console.error('❌ Erro ao criar documento automático do usuário:', error);
+            return null;
+        }
+    }
+
     // Atualizar último login
     async updateLastLogin(uid) {
         try {
-            await updateDoc(doc(db, 'users', uid), {
+            await setDoc(doc(db, 'users', uid), {
                 lastLogin: serverTimestamp()
-            });
+            }, { merge: true });
         } catch (error) {
             console.error('❌ Erro ao atualizar último login:', error);
         }

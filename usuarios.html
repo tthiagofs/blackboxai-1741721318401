@@ -26,13 +26,16 @@
                 return;
             }
             
-            // Verificar se é admin
-            const userDoc = await getDoc(doc(db, 'users', user.uid));
-            if (!userDoc.exists() || userDoc.data().role !== 'admin') {
-                console.warn('⚠️ [Usuários] Usuário não é admin - redirecionando para dashboard');
-                alert('Acesso negado! Apenas administradores podem acessar esta página.');
-                window.location.href = '/home.html';
-                return;
+            // Verificar se é admin (por email principal ou role no Firestore)
+            const isSuperAdmin = user.email === 'thiagofelipefreire0810@gmail.com';
+            if (!isSuperAdmin) {
+                const userDoc = await getDoc(doc(db, 'users', user.uid));
+                if (!userDoc.exists() || userDoc.data().role !== 'admin') {
+                    console.warn('⚠️ [Usuários] Usuário não é admin - redirecionando para dashboard');
+                    alert('Acesso negado! Apenas administradores podem acessar esta página.');
+                    window.location.href = '/home.html';
+                    return;
+                }
             }
             
             console.log('✅ [Usuários] Admin autenticado:', user.email);
@@ -57,7 +60,7 @@
                     class="bg-blue-600 text-white px-4 py-2 rounded text-sm font-medium hover:bg-blue-700 transition-all flex items-center"
                 >
                     <i class="fas fa-plus mr-2"></i>
-                    Convidar Novos Usuários
+                    Novo Usuário
                 </button>
             </div>
 
@@ -68,13 +71,13 @@
                         id="usersTab"
                         class="tab-btn active pb-3 px-1 border-b-2 border-blue-600 text-blue-600 font-medium transition-all text-sm"
                     >
-                        Usuários (3)
+                        Usuários (0)
                     </button>
                     <button 
                         id="invitesTab"
                         class="tab-btn pb-3 px-1 border-b-2 border-transparent text-gray-500 hover:text-gray-700 font-medium transition-all text-sm"
                     >
-                        Convites Pendentes (2)
+                        Convites Pendentes (0)
                     </button>
                 </nav>
             </div>
@@ -173,69 +176,199 @@
         </main>
     </div>
 
-    <!-- Modal Enviar Convite -->
+    <!-- Modal Novo Usuário (Criar Direto ou Gerar Link) -->
     <div id="inviteModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full">
+        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden">
             <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
                 <h3 class="text-xl font-bold text-gray-900">
-                    Enviar Convite
+                    Adicionar Usuário
                 </h3>
                 <button id="closeInviteModal" class="text-gray-500 hover:text-gray-700">
                     <i class="fas fa-times text-xl"></i>
                 </button>
             </div>
-            
-            <form id="inviteForm" class="p-6 space-y-4">
-                <div>
-                    <label for="inviteEmail" class="block text-sm font-semibold text-gray-700 mb-2">
-                        Email do Convidado
-                    </label>
-                    <input 
-                        type="email" 
-                        id="inviteEmail" 
-                        class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
-                        placeholder="exemplo@email.com"
-                        required
-                    >
-                </div>
 
-                <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                    <h4 class="font-semibold text-blue-900 mb-2 text-sm">
-                        <i class="fas fa-info-circle mr-2"></i>
-                        Informações do Convite
-                    </h4>
-                    <ul class="text-xs text-blue-800 space-y-1">
-                        <li>• O link expira em <strong>24 horas</strong></li>
-                        <li>• O usuário criará sua própria senha</li>
-                        <li>• Um email será enviado automaticamente</li>
-                    </ul>
-                </div>
+            <!-- Abas do Modal -->
+            <div class="flex border-b border-gray-200 bg-gray-50">
+                <button type="button" id="modalTabDirect" class="flex-1 py-3 text-sm font-semibold border-b-2 border-blue-600 text-blue-600 bg-white">
+                    <i class="fas fa-user-plus mr-1.5"></i> Criar Acesso Direto
+                </button>
+                <button type="button" id="modalTabLink" class="flex-1 py-3 text-sm font-semibold border-b-2 border-transparent text-gray-500 hover:text-gray-700">
+                    <i class="fas fa-link mr-1.5"></i> Gerar Link
+                </button>
+            </div>
 
-                <div class="flex items-center space-x-3 pt-4">
-                    <button 
-                        type="button"
-                        id="cancelInviteBtn"
-                        class="flex-1 px-4 py-2.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm font-medium"
-                    >
-                        Cancelar
-                    </button>
-                    <button 
-                        type="submit"
-                        id="sendInviteSubmitBtn"
-                        class="flex-1 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
-                    >
-                        <i class="fas fa-paper-plane mr-2"></i>
-                        Enviar
-                    </button>
-                </div>
-            </form>
+            <!-- Aba 1: Criar Acesso Direto -->
+            <div id="modalContentDirect" class="p-6">
+                <form id="createUserForm" class="space-y-4">
+                    <div>
+                        <label for="createUserName" class="block text-sm font-semibold text-gray-700 mb-1.5">
+                            Nome Completo
+                        </label>
+                        <input 
+                            type="text" 
+                            id="createUserName" 
+                            class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+                            placeholder="Ex: Leonardo Silva"
+                            required
+                        >
+                    </div>
+
+                    <div>
+                        <label for="createUserEmail" class="block text-sm font-semibold text-gray-700 mb-1.5">
+                            Email de Acesso
+                        </label>
+                        <input 
+                            type="email" 
+                            id="createUserEmail" 
+                            class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+                            placeholder="usuario@email.com"
+                            required
+                        >
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label for="createUserPassword" class="block text-sm font-semibold text-gray-700">
+                                Senha (mín. 6 caracteres)
+                            </label>
+                            <button type="button" id="generatePasswordBtn" class="text-xs text-blue-600 hover:text-blue-800 font-medium">
+                                <i class="fas fa-magic mr-1"></i>Gerar senha
+                            </button>
+                        </div>
+                        <div class="relative">
+                            <input 
+                                type="text" 
+                                id="createUserPassword" 
+                                minlength="6"
+                                class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm pr-10"
+                                placeholder="Digite ou gere uma senha"
+                                required
+                            >
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="createUserRole" class="block text-sm font-semibold text-gray-700 mb-1.5">
+                            Tipo de Conta
+                        </label>
+                        <select id="createUserRole" class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm bg-white">
+                            <option value="user">Usuário</option>
+                            <option value="admin">Administrador</option>
+                        </select>
+                    </div>
+
+                    <div id="directCreateResult" class="hidden bg-green-50 border border-green-200 rounded-lg p-4 space-y-2">
+                        <p class="text-sm font-semibold text-green-900">
+                            <i class="fas fa-check-circle mr-1"></i> Usuário criado com sucesso!
+                        </p>
+                        <p class="text-xs text-green-800" id="directCreateSummary"></p>
+                        <div class="flex gap-2 pt-1">
+                            <button type="button" id="copyCredentialsBtn" class="flex-1 px-3 py-1.5 bg-green-600 text-white rounded text-xs font-medium hover:bg-green-700">
+                                <i class="fas fa-copy mr-1"></i> Copiar Acesso
+                            </button>
+                            <a id="whatsappCredentialsBtn" target="_blank" class="flex-1 px-3 py-1.5 bg-emerald-600 text-white rounded text-xs font-medium hover:bg-emerald-700 text-center">
+                                <i class="fab fa-whatsapp mr-1"></i> WhatsApp
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center space-x-3 pt-2">
+                        <button 
+                            type="button"
+                            id="cancelDirectBtn"
+                            class="flex-1 px-4 py-2.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm font-medium"
+                        >
+                            Fechar
+                        </button>
+                        <button 
+                            type="submit"
+                            id="createUserSubmitBtn"
+                            class="flex-1 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+                        >
+                            <i class="fas fa-user-plus mr-2"></i>
+                            Criar Usuário
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Aba 2: Gerar Link de Cadastro -->
+            <div id="modalContentLink" class="hidden p-6">
+                <form id="inviteForm" class="space-y-4">
+                    <div>
+                        <label for="inviteEmail" class="block text-sm font-semibold text-gray-700 mb-1.5">
+                            Email do Convidado (opcional)
+                        </label>
+                        <input 
+                            type="email" 
+                            id="inviteEmail" 
+                            class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+                            placeholder="Deixe em branco para a pessoa preencher"
+                        >
+                    </div>
+
+                    <div>
+                        <label for="inviteExpiry" class="block text-sm font-semibold text-gray-700 mb-1.5">
+                            Validade do Link
+                        </label>
+                        <select id="inviteExpiry" class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm bg-white">
+                            <option value="24">24 horas</option>
+                            <option value="168" selected>7 dias</option>
+                            <option value="720">30 dias</option>
+                        </select>
+                    </div>
+
+                    <div class="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                        <p class="text-xs text-blue-800">
+                            <i class="fas fa-info-circle mr-1"></i>
+                            O link permite que a pessoa preencha o próprio <strong>nome, email e senha</strong> sem precisar de envio automático por email.
+                        </p>
+                    </div>
+
+                    <div id="generatedLinkBox" class="hidden bg-green-50 border border-green-200 rounded-lg p-4 space-y-2">
+                        <p class="text-xs font-semibold text-green-900">
+                            <i class="fas fa-check-circle mr-1"></i> Link gerado com sucesso!
+                        </p>
+                        <input type="text" id="generatedLinkInput" readonly class="w-full px-3 py-1.5 text-xs bg-white border border-green-300 rounded text-gray-700">
+                        <div class="flex gap-2">
+                            <button type="button" id="copyGeneratedLinkBtn" class="flex-1 px-3 py-1.5 bg-green-600 text-white rounded text-xs font-medium hover:bg-green-700">
+                                <i class="fas fa-copy mr-1"></i> Copiar Link
+                            </button>
+                            <a id="whatsappLinkBtn" target="_blank" class="flex-1 px-3 py-1.5 bg-emerald-600 text-white rounded text-xs font-medium hover:bg-emerald-700 text-center">
+                                <i class="fab fa-whatsapp mr-1"></i> WhatsApp
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center space-x-3 pt-2">
+                        <button 
+                            type="button"
+                            id="cancelInviteBtn"
+                            class="flex-1 px-4 py-2.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm font-medium"
+                        >
+                            Fechar
+                        </button>
+                        <button 
+                            type="submit"
+                            id="sendInviteSubmitBtn"
+                            class="flex-1 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+                        >
+                            <i class="fas fa-link mr-2"></i>
+                            Gerar Link
+                        </button>
+                    </div>
+                </form>
+            </div>
         </div>
     </div>
 
     <script type="module">
-        import { auth, db } from './config/firebase.js';
-        import { collection, query, getDocs, deleteDoc, doc, addDoc, where, orderBy } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
-        import { authService } from './services/authService.js?v=1.4';
+        import { auth, db, firebaseConfig } from './config/firebase.js';
+        import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+        import { getAuth, createUserWithEmailAndPassword, signOut as signOutSecondary } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
+        import { getFirestore, collection, query, getDocs, deleteDoc, doc, addDoc, setDoc, where, orderBy } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+        import { authService } from './services/authService.js?v=1.5';
 
         // Elements
         const usersTab = document.getElementById('usersTab');
@@ -245,37 +378,44 @@
         const usersTableBody = document.getElementById('usersTableBody');
         const invitesTableBody = document.getElementById('invitesTableBody');
         
-        // Modal
+        // Modal Elements
         const inviteModal = document.getElementById('inviteModal');
         const sendInviteBtn = document.getElementById('sendInviteBtn');
         const closeInviteModal = document.getElementById('closeInviteModal');
         const cancelInviteBtn = document.getElementById('cancelInviteBtn');
+        const cancelDirectBtn = document.getElementById('cancelDirectBtn');
         const inviteForm = document.getElementById('inviteForm');
+        const createUserForm = document.getElementById('createUserForm');
+        const modalTabDirect = document.getElementById('modalTabDirect');
+        const modalTabLink = document.getElementById('modalTabLink');
+        const modalContentDirect = document.getElementById('modalContentDirect');
+        const modalContentLink = document.getElementById('modalContentLink');
+        const generatePasswordBtn = document.getElementById('generatePasswordBtn');
+        const directCreateResult = document.getElementById('directCreateResult');
+        const directCreateSummary = document.getElementById('directCreateSummary');
+        const copyCredentialsBtn = document.getElementById('copyCredentialsBtn');
+        const whatsappCredentialsBtn = document.getElementById('whatsappCredentialsBtn');
+        const generatedLinkBox = document.getElementById('generatedLinkBox');
+        const generatedLinkInput = document.getElementById('generatedLinkInput');
+        const copyGeneratedLinkBtn = document.getElementById('copyGeneratedLinkBtn');
+        const whatsappLinkBtn = document.getElementById('whatsappLinkBtn');
 
         let allUsers = [];
 
-        async function sendInviteEmail(email, inviteLink) {
-            const response = await fetch('/api/send-invite', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ email, inviteLink }),
+        function buildInviteLink(inviteId, email) {
+            const base = `${window.location.origin}/cadastro.html?token=${encodeURIComponent(inviteId)}`;
+            return email ? `${base}&email=${encodeURIComponent(email)}` : base;
+        }
+
+        function copyText(text, btn) {
+            navigator.clipboard.writeText(text).then(() => {
+                if (!btn) return;
+                const original = btn.innerHTML;
+                btn.innerHTML = '<i class="fas fa-check mr-1"></i> Copiado!';
+                setTimeout(() => { btn.innerHTML = original; }, 2000);
+            }).catch(() => {
+                prompt('Copie manualmente:', text);
             });
-
-            let responseData = null;
-            try {
-                responseData = await response.json();
-            } catch (_) {
-                responseData = null;
-            }
-
-            if (!response.ok) {
-                const errorMessage = responseData?.details || responseData?.error || `HTTP ${response.status}`;
-                throw new Error(errorMessage);
-            }
-
-            return responseData;
         }
 
         // Tabs
@@ -460,11 +600,13 @@
                 const createdAt = new Date(invite.createdAt).toLocaleString('pt-BR');
                 const expiresAt = new Date(invite.expiresAt).toLocaleString('pt-BR');
                 const isExpired = new Date() > new Date(invite.expiresAt);
+                const inviteLink = buildInviteLink(invite.id, invite.email || '');
+                const safeEmail = (invite.email || '').replace(/'/g, "\\'");
 
                 return `
                     <tr class="hover:bg-gray-50">
                         <td class="px-6 py-3 text-gray-900 text-sm">
-                            ${invite.email}
+                            ${invite.email || '<span class="text-gray-500 italic">Link aberto (qualquer email)</span>'}
                         </td>
                         <td class="px-6 py-3 text-gray-700 text-sm">
                             ${createdAt}
@@ -478,16 +620,24 @@
                             </span>
                         </td>
                         <td class="px-6 py-3 text-right">
-                            <div class="flex items-center justify-end gap-2">
-                                ${isExpired ? `
+                            <div class="flex items-center justify-end gap-3">
+                                ${!isExpired ? `
                                     <button 
-                                        onclick="resendInvite('${invite.id}', '${invite.email.replace(/'/g, "\\'")}')"
+                                        onclick="copyInviteLink('${inviteLink.replace(/'/g, "\\'")}', this)"
+                                        class="text-blue-600 hover:text-blue-800 transition-colors text-xs font-medium"
+                                        title="Copiar link de cadastro"
+                                    >
+                                        <i class="fas fa-copy mr-1"></i>Copiar Link
+                                    </button>
+                                ` : `
+                                    <button 
+                                        onclick="resendInvite('${invite.id}', '${safeEmail}')"
                                         class="text-blue-600 hover:text-blue-800 transition-colors"
-                                        title="Reenviar convite"
+                                        title="Renovar link"
                                     >
                                         <i class="fas fa-redo"></i>
                                     </button>
-                                ` : ''}
+                                `}
                                 <button 
                                     onclick="deleteInvite('${invite.id}')"
                                     class="text-red-600 hover:text-red-800 transition-colors"
@@ -501,6 +651,10 @@
                 `;
             }).join('');
         }
+
+        window.copyInviteLink = (link, btn) => {
+            copyText(link, btn);
+        };
 
         // Deletar convite
         window.deleteInvite = async (inviteId) => {
@@ -518,238 +672,284 @@
             }
         };
 
-        // Reenviar convite
+        // Renovar convite expirado (sem email automático)
         window.resendInvite = async (inviteId, email) => {
-            if (!confirm(`Deseja reenviar o convite para ${email}?\n\nO convite antigo será substituído por um novo com validade de 24 horas.`)) {
+            if (!confirm(`Deseja renovar o link de cadastro${email ? ` para ${email}` : ''} por mais 7 dias?`)) {
                 return;
             }
 
             try {
-                // 1. Deletar o convite antigo
                 await deleteDoc(doc(db, 'invites', inviteId));
                 
-                // 2. Criar novo convite
                 const expiresAt = new Date();
-                expiresAt.setHours(expiresAt.getHours() + 24);
+                expiresAt.setHours(expiresAt.getHours() + 168);
 
-                await addDoc(collection(db, 'invites'), {
-                    email: email,
+                const newInviteRef = await addDoc(collection(db, 'invites'), {
+                    email: email || null,
                     createdAt: new Date().toISOString(),
                     expiresAt: expiresAt.toISOString(),
                     createdBy: auth.currentUser.uid
                 });
 
-                // 3. Enviar email
-                const inviteLink = `${window.location.origin}/cadastro.html?email=${encodeURIComponent(email)}`;
-                
-                try {
-                    await sendInviteEmail(email, inviteLink);
-                    console.log('✅ Email de convite reenviado');
-                    alert(`✅ Convite reenviado com sucesso para ${email}!`);
-                } catch (emailError) {
-                    console.warn('⚠️ Erro ao enviar email:', emailError);
-                    alert(`⚠️ Convite recriado, mas o e-mail não foi enviado.\n\nMotivo: ${emailError.message}\n\nVerifique SENDGRID_FROM_EMAIL (remetente verificado) e SENDGRID_API_KEY no Vercel.`);
-                }
+                const inviteLink = buildInviteLink(newInviteRef.id, email);
+                copyText(inviteLink);
+                alert(`✅ Link renovado e copiado!\n\n${inviteLink}`);
                 loadInvites();
-                
             } catch (error) {
-                console.error('Erro ao reenviar convite:', error);
-                alert('Erro ao reenviar convite. Tente novamente.');
+                console.error('Erro ao renovar convite:', error);
+                alert('Erro ao renovar convite: ' + error.message);
             }
         };
 
-        // Modal
+        // Controle das abas do modal
+        function switchModalTab(tab) {
+            if (tab === 'direct') {
+                modalTabDirect.classList.add('border-blue-600', 'text-blue-600', 'bg-white');
+                modalTabDirect.classList.remove('border-transparent', 'text-gray-500');
+                modalTabLink.classList.remove('border-blue-600', 'text-blue-600', 'bg-white');
+                modalTabLink.classList.add('border-transparent', 'text-gray-500');
+                modalContentDirect.classList.remove('hidden');
+                modalContentLink.classList.add('hidden');
+            } else {
+                modalTabLink.classList.add('border-blue-600', 'text-blue-600', 'bg-white');
+                modalTabLink.classList.remove('border-transparent', 'text-gray-500');
+                modalTabDirect.classList.remove('border-blue-600', 'text-blue-600', 'bg-white');
+                modalTabDirect.classList.add('border-transparent', 'text-gray-500');
+                modalContentLink.classList.remove('hidden');
+                modalContentDirect.classList.add('hidden');
+            }
+        }
+
+        modalTabDirect.addEventListener('click', () => switchModalTab('direct'));
+        modalTabLink.addEventListener('click', () => switchModalTab('link'));
+
+        function resetAndCloseModal() {
+            inviteModal.classList.add('hidden');
+            inviteForm.reset();
+            createUserForm.reset();
+            directCreateResult.classList.add('hidden');
+            generatedLinkBox.classList.add('hidden');
+            switchModalTab('direct');
+        }
+
         sendInviteBtn.addEventListener('click', () => {
+            directCreateResult.classList.add('hidden');
+            generatedLinkBox.classList.add('hidden');
             inviteModal.classList.remove('hidden');
         });
 
-        closeInviteModal.addEventListener('click', () => {
-            inviteModal.classList.add('hidden');
-            inviteForm.reset();
+        closeInviteModal.addEventListener('click', resetAndCloseModal);
+        cancelInviteBtn.addEventListener('click', resetAndCloseModal);
+        cancelDirectBtn.addEventListener('click', resetAndCloseModal);
+
+        // Gerar senha aleatória
+        generatePasswordBtn.addEventListener('click', () => {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789@#';
+            let pass = '';
+            for (let i = 0; i < 10; i++) {
+                pass += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            document.getElementById('createUserPassword').value = pass;
         });
 
-        cancelInviteBtn.addEventListener('click', () => {
-            inviteModal.classList.add('hidden');
-            inviteForm.reset();
+        // Criar usuário direto (usando instância secundária para não deslogar o admin)
+        createUserForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const name = document.getElementById('createUserName').value.trim();
+            const email = document.getElementById('createUserEmail').value.trim();
+            const password = document.getElementById('createUserPassword').value;
+            const role = document.getElementById('createUserRole').value;
+            const submitBtn = document.getElementById('createUserSubmitBtn');
+
+            if (password.length < 6) {
+                alert('A senha deve ter no mínimo 6 caracteres.');
+                return;
+            }
+
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Criando...';
+            directCreateResult.classList.add('hidden');
+
+            let secondaryApp = null;
+            try {
+                // Verificar se já existe no Firestore
+                const existingQuery = query(collection(db, 'users'), where('email', '==', email));
+                const existingSnap = await getDocs(existingQuery);
+                if (!existingSnap.empty) {
+                    alert('Já existe um usuário cadastrado com este email!');
+                    return;
+                }
+
+                secondaryApp = initializeApp(firebaseConfig, 'userCreator_' + Date.now());
+                const secondaryAuth = getAuth(secondaryApp);
+                const secondaryDb = getFirestore(secondaryApp);
+
+                const cred = await createUserWithEmailAndPassword(secondaryAuth, email, password);
+                const newUser = cred.user;
+
+                // Gravar documento na coleção users usando o próprio usuário recém-criado
+                await setDoc(doc(secondaryDb, 'users', newUser.uid), {
+                    name,
+                    email,
+                    role,
+                    isActive: true,
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString()
+                });
+
+                await signOutSecondary(secondaryAuth);
+
+                const loginUrl = `${window.location.origin}/login.html`;
+                const accessText = `Seu acesso ao InsightFlow foi criado!\n\nLink: ${loginUrl}\nEmail: ${email}\nSenha: ${password}`;
+
+                directCreateSummary.innerHTML = `<strong>Email:</strong> ${email}<br><strong>Senha:</strong> ${password}`;
+                copyCredentialsBtn.onclick = () => copyText(accessText, copyCredentialsBtn);
+                whatsappCredentialsBtn.href = `https://wa.me/?text=${encodeURIComponent(accessText)}`;
+                directCreateResult.classList.remove('hidden');
+
+                createUserForm.reset();
+                loadUsers();
+            } catch (error) {
+                console.error('Erro ao criar usuário:', error);
+                if (error.code === 'auth/email-already-in-use') {
+                    alert('Este email já está cadastrado no Firebase Authentication.\n\nSe ele foi excluído antes, remova-o em Authentication → Users no Console do Firebase ou peça para a pessoa entrar com a senha anterior.');
+                } else if (error.code === 'auth/invalid-email') {
+                    alert('Email inválido.');
+                } else if (error.code === 'auth/weak-password') {
+                    alert('Senha muito fraca. Use pelo menos 6 caracteres.');
+                } else {
+                    alert('Erro ao criar usuário: ' + error.message);
+                }
+            } finally {
+                if (secondaryApp) {
+                    try { await deleteApp(secondaryApp); } catch (_) {}
+                }
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fas fa-user-plus mr-2"></i>Criar Usuário';
+            }
         });
 
-        // Enviar convite
+        // Gerar link de cadastro (sem SendGrid)
         inviteForm.addEventListener('submit', async (e) => {
             e.preventDefault();
 
             const email = document.getElementById('inviteEmail').value.trim();
+            const hours = parseInt(document.getElementById('inviteExpiry').value, 10) || 168;
             const submitBtn = document.getElementById('sendInviteSubmitBtn');
 
             submitBtn.disabled = true;
-            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Enviando...';
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Gerando...';
+            generatedLinkBox.classList.add('hidden');
 
             try {
-                // Verificar se já existe usuário com este email
-                const usersQuery = query(collection(db, 'users'), where('email', '==', email));
-                const usersSnapshot = await getDocs(usersQuery);
-                
-                if (!usersSnapshot.empty) {
-                    alert('Já existe um usuário com este email!');
-                    submitBtn.disabled = false;
-                    submitBtn.innerHTML = '<i class="fas fa-paper-plane mr-2"></i>Enviar';
-                    return;
+                if (email) {
+                    const usersQuery = query(collection(db, 'users'), where('email', '==', email));
+                    const usersSnapshot = await getDocs(usersQuery);
+                    if (!usersSnapshot.empty) {
+                        alert('Já existe um usuário com este email!');
+                        return;
+                    }
                 }
 
-                // Verificar se já existe convite pendente
-                const invitesQuery = query(collection(db, 'invites'), where('email', '==', email));
-                const invitesSnapshot = await getDocs(invitesQuery);
-                
-                if (!invitesSnapshot.empty) {
-                    alert('Já existe um convite pendente para este email!');
-                    submitBtn.disabled = false;
-                    submitBtn.innerHTML = '<i class="fas fa-paper-plane mr-2"></i>Enviar';
-                    return;
-                }
-
-                // Criar convite
                 const expiresAt = new Date();
-                expiresAt.setHours(expiresAt.getHours() + 24);
+                expiresAt.setHours(expiresAt.getHours() + hours);
 
-                await addDoc(collection(db, 'invites'), {
-                    email: email,
+                const inviteRef = await addDoc(collection(db, 'invites'), {
+                    email: email || null,
                     createdAt: new Date().toISOString(),
                     expiresAt: expiresAt.toISOString(),
                     createdBy: auth.currentUser.uid
                 });
 
-                // Enviar email
-                const inviteLink = `${window.location.origin}/cadastro.html?email=${encodeURIComponent(email)}`;
-                
-                try {
-                    await sendInviteEmail(email, inviteLink);
-                    console.log('✅ Email de convite enviado');
-                    alert('Convite criado com sucesso! Um email foi enviado para ' + email);
-                } catch (emailError) {
-                    console.warn('⚠️ Erro ao enviar email:', emailError);
-                    alert(`⚠️ Convite criado, mas o e-mail não foi enviado.\n\nMotivo: ${emailError.message}\n\nVerifique SENDGRID_FROM_EMAIL (remetente verificado) e SENDGRID_API_KEY no Vercel.`);
-                }
-                inviteModal.classList.add('hidden');
-                inviteForm.reset();
-                
-                // Se estiver na aba de convites, recarregar
-                if (!invitesContent.classList.contains('hidden')) {
-                    loadInvites();
-                }
+                const inviteLink = buildInviteLink(inviteRef.id, email);
+                const shareMsg = `Olá! Segue o link para criar seu acesso no InsightFlow:\n${inviteLink}`;
 
+                generatedLinkInput.value = inviteLink;
+                copyGeneratedLinkBtn.onclick = () => copyText(inviteLink, copyGeneratedLinkBtn);
+                whatsappLinkBtn.href = `https://wa.me/?text=${encodeURIComponent(shareMsg)}`;
+                generatedLinkBox.classList.remove('hidden');
+
+                loadInvites();
             } catch (error) {
-                console.error('Erro ao enviar convite:', error);
-                alert('Erro ao enviar convite. Tente novamente.');
+                console.error('Erro ao gerar link:', error);
+                alert('Erro ao gerar link de cadastro: ' + error.message);
             } finally {
                 submitBtn.disabled = false;
-                submitBtn.innerHTML = '<i class="fas fa-paper-plane mr-2"></i>Enviar';
+                submitBtn.innerHTML = '<i class="fas fa-link mr-2"></i>Gerar Link';
             }
         });
 
-        // Deletar usuário
+        // Deletar usuário (resiliente a subcoleções ausentes ou sem permissão)
         window.deleteUser = async (userId, userEmail) => {
             console.log('🗑️ [deleteUser] Iniciando exclusão:', userId, userEmail);
             
-            // Confirmação dupla
-            if (!confirm(`⚠️ ATENÇÃO!\n\nVocê está prestes a EXCLUIR permanentemente o usuário:\n\n📧 ${userEmail}\n\nEsta ação irá:\n• Deletar todos os projetos do usuário\n• Deletar todos os relatórios salvos\n• Deletar todas as análises pré-definidas\n• Remover a conta do sistema\n\nEsta ação NÃO PODE ser desfeita!\n\nDeseja continuar?`)) {
-                return;
-            }
-            
-            // Segunda confirmação
-            if (!confirm(`Confirme novamente: deseja realmente excluir ${userEmail}?`)) {
+            if (!confirm(`⚠️ ATENÇÃO!\n\nVocê está prestes a EXCLUIR o usuário:\n\n📧 ${userEmail}\n\nEsta ação removerá o usuário e seus dados do sistema.\n\nDeseja continuar?`)) {
                 return;
             }
 
             try {
-                console.log('🔄 [deleteUser] Iniciando processo de exclusão...');
-                
-                // 1. Buscar todos os projetos do usuário
-                try {
-                    console.log('📁 [deleteUser] Buscando projetos do usuário...');
-                    const projectsQuery = query(
-                        collection(db, 'projects'), 
-                        where('ownerId', '==', userId)
-                    );
-                    const projectsSnapshot = await getDocs(projectsQuery);
-                    
-                    console.log(`📊 [deleteUser] Encontrados ${projectsSnapshot.size} projetos`);
-                    
-                    // 2. Deletar cada projeto e seus relatórios
-                    for (const projectDoc of projectsSnapshot.docs) {
-                        const projectId = projectDoc.id;
-                        console.log(`🗑️ [deleteUser] Deletando projeto: ${projectId}`);
-                        
+                // 1. Limpar projetos do usuário (ownerId ou userId) sem travar a exclusão do usuário se alguma subcoleção falhar
+                const projectIds = new Set();
+                for (const field of ['ownerId', 'userId']) {
+                    try {
+                        const projectsQuery = query(collection(db, 'projects'), where(field, '==', userId));
+                        const projectsSnapshot = await getDocs(projectsQuery);
+                        projectsSnapshot.forEach(d => projectIds.add(d.id));
+                    } catch (e) {
+                        console.warn(`⚠️ [deleteUser] Aviso ao listar projetos (${field}):`, e.message);
+                    }
+                }
+
+                for (const projectId of projectIds) {
+                    for (const subCol of ['reports', 'units', 'presentations', 'folders']) {
                         try {
-                            // 2.1. Deletar relatórios do projeto
-                            const reportsQuery = query(collection(db, `projects/${projectId}/reports`));
-                            const reportsSnapshot = await getDocs(reportsQuery);
-                            
-                            console.log(`  📄 [deleteUser] Deletando ${reportsSnapshot.size} relatórios do projeto`);
-                            
-                            for (const reportDoc of reportsSnapshot.docs) {
-                                try {
-                                    await deleteDoc(doc(db, `projects/${projectId}/reports/${reportDoc.id}`));
-                                    console.log(`    ✅ Relatório ${reportDoc.id} deletado`);
-                                } catch (reportError) {
-                                    console.error(`    ❌ Erro ao deletar relatório ${reportDoc.id}:`, reportError.message);
-                                    throw reportError;
-                                }
+                            const subSnap = await getDocs(collection(db, `projects/${projectId}/${subCol}`));
+                            for (const subDoc of subSnap.docs) {
+                                await deleteDoc(doc(db, `projects/${projectId}/${subCol}/${subDoc.id}`));
                             }
-                            
-                            // 2.2. Deletar o projeto
-                            await deleteDoc(doc(db, 'projects', projectId));
-                            console.log(`  ✅ Projeto ${projectId} deletado`);
-                        } catch (projectError) {
-                            console.error(`  ❌ Erro ao deletar projeto ${projectId}:`, projectError.message);
-                            throw projectError;
+                        } catch (e) {
+                            console.warn(`⚠️ [deleteUser] Aviso ao limpar ${subCol} de ${projectId}:`, e.message);
                         }
                     }
-                } catch (projectsError) {
-                    console.error('❌ [deleteUser] Erro ao processar projetos:', projectsError.message);
-                    throw projectsError;
+                    try {
+                        await deleteDoc(doc(db, 'projects', projectId));
+                    } catch (e) {
+                        console.warn(`⚠️ [deleteUser] Aviso ao deletar projeto ${projectId}:`, e.message);
+                    }
                 }
-                
-                // 3. Deletar templates de análise do usuário
+
+                // 2. Limpar templates de análise do usuário
                 try {
-                    console.log('💬 [deleteUser] Deletando templates de análise...');
-                    const templatesQuery = query(collection(db, `users/${userId}/analysisTemplates`));
-                    const templatesSnapshot = await getDocs(templatesQuery);
-                    
-                    console.log(`  📝 [deleteUser] Deletando ${templatesSnapshot.size} templates`);
-                    
+                    const templatesSnapshot = await getDocs(collection(db, `users/${userId}/analysisTemplates`));
                     for (const templateDoc of templatesSnapshot.docs) {
                         await deleteDoc(doc(db, `users/${userId}/analysisTemplates/${templateDoc.id}`));
                     }
-                    console.log('  ✅ Templates deletados');
-                } catch (templatesError) {
-                    console.error('❌ [deleteUser] Erro ao deletar templates:', templatesError.message);
-                    throw templatesError;
+                } catch (e) {
+                    console.warn('⚠️ [deleteUser] Aviso ao deletar templates:', e.message);
                 }
-                
-                // 4. Deletar o documento do usuário
-                try {
-                    console.log('👤 [deleteUser] Deletando documento do usuário...');
-                    await deleteDoc(doc(db, 'users', userId));
-                    console.log('  ✅ Usuário deletado');
-                } catch (userError) {
-                    console.error('❌ [deleteUser] Erro ao deletar usuário:', userError.message);
-                    throw userError;
-                }
+
+                // 3. Deletar o documento do usuário
+                await deleteDoc(doc(db, 'users', userId));
                 
                 console.log('✅ [deleteUser] Usuário excluído com sucesso!');
-                alert(`✅ Usuário ${userEmail} foi excluído com sucesso do Firestore!\n\n⚠️ ATENÇÃO IMPORTANTE:\nPara que este email possa ser usado novamente, você precisa deletar a conta do Firebase Authentication manualmente:\n\n1. Acesse: https://console.firebase.google.com\n2. Vá em Authentication → Users\n3. Encontre ${userEmail}\n4. Clique nos 3 pontinhos → Delete account\n\nSem isso, o email continuará "em uso" no sistema.`);
+                alert(`✅ Usuário ${userEmail} excluído do sistema com sucesso!\n\nObs: Se precisar cadastrar o mesmo email novamente no futuro, remova-o também em Firebase Console → Authentication → Users.`);
                 
-                // Recarregar lista de usuários
                 loadUsers();
                 
             } catch (error) {
                 console.error('❌ [deleteUser] Erro ao excluir usuário:', error);
-                console.error('❌ [deleteUser] Stack:', error.stack);
-                alert(`❌ Erro ao excluir usuário:\n\n${error.message}\n\nVerifique o console para mais detalhes.`);
+                if (error.code === 'permission-denied' || (error.message && error.message.includes('Missing or insufficient permissions'))) {
+                    alert('❌ Erro de permissão no Firestore ao excluir usuário.\n\nCertifique-se de que as regras do arquivo firestore.rules estão publicadas no Firebase Console (Firestore Database → Rules).');
+                } else {
+                    alert(`❌ Erro ao excluir usuário:\n\n${error.message}`);
+                }
             }
         };
 
-        // Carregar usuários ao iniciar
+        // Carregar usuários e contador de convites ao iniciar
         loadUsers();
+        loadInvites();
     </script>
 
     <!-- Inicializar Sidebar Unificada -->

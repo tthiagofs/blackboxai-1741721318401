@@ -5,7 +5,7 @@ import { initializeFirestore } from 'https://www.gstatic.com/firebasejs/10.7.1/f
 import { getStorage } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js';
 
 // Your web app's Firebase configuration
-const firebaseConfig = {
+export const firebaseConfig = {
   apiKey: "AIzaSyB3-n3WIdEOhCxvpbigs_ogse7b3tggGGU",
   authDomain: "insightflow-82cc4.firebaseapp.com",
   projectId: "insightflow-82cc4",

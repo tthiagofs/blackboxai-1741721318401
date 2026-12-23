@@ -193,41 +193,61 @@
             toggleConfirmPassword.querySelector('i').classList.toggle('fa-eye-slash');
         });
 
-        // Verificar convite
+        // Verificar convite (suporta ?token=ID ou legado ?email=EMAIL)
         async function verifyInvite() {
             try {
-                // Pegar email da URL
                 const urlParams = new URLSearchParams(window.location.search);
-                const email = urlParams.get('email');
+                const token = urlParams.get('token');
+                const emailParam = urlParams.get('email');
 
-                if (!email) {
+                let inviteData = null;
+
+                if (token) {
+                    const inviteSnap = await getDoc(doc(db, 'invites', token));
+                    if (!inviteSnap.exists()) {
+                        showInvalidInvite();
+                        return;
+                    }
+                    inviteId = inviteSnap.id;
+                    inviteData = inviteSnap.data();
+                } else if (emailParam) {
+                    const invitesQuery = query(collection(db, 'invites'), where('email', '==', emailParam));
+                    const snapshot = await getDocs(invitesQuery);
+                    if (snapshot.empty) {
+                        showInvalidInvite();
+                        return;
+                    }
+                    const inviteDoc = snapshot.docs[0];
+                    inviteId = inviteDoc.id;
+                    inviteData = inviteDoc.data();
+                } else {
                     showInvalidInvite();
                     return;
                 }
-
-                // Buscar convite no Firestore
-                const invitesQuery = query(collection(db, 'invites'), where('email', '==', email));
-                const snapshot = await getDocs(invitesQuery);
-
-                if (snapshot.empty) {
-                    showInvalidInvite();
-                    return;
-                }
-
-                const inviteDoc = snapshot.docs[0];
-                const invite = inviteDoc.data();
-                inviteId = inviteDoc.id;
 
                 // Verificar se expirou
-                const expiresAt = new Date(invite.expiresAt);
+                const expiresAt = new Date(inviteData.expiresAt);
                 if (new Date() > expiresAt) {
                     showInvalidInvite();
                     return;
                 }
 
-                // Convite válido
-                inviteEmail = email;
-                emailInput.value = email;
+                // Convite válido: se tiver email fixo trava o campo, senão libera para o usuário preencher
+                const fixedEmail = inviteData.email || emailParam || '';
+                if (fixedEmail) {
+                    inviteEmail = fixedEmail;
+                    emailInput.value = fixedEmail;
+                    emailInput.readOnly = true;
+                    emailInput.classList.add('bg-gray-50', 'cursor-not-allowed');
+                } else {
+                    inviteEmail = null;
+                    emailInput.value = '';
+                    emailInput.readOnly = false;
+                    emailInput.required = true;
+                    emailInput.placeholder = 'Digite seu email';
+                    emailInput.classList.remove('bg-gray-50', 'cursor-not-allowed');
+                }
+
                 loading.classList.add('hidden');
                 signupForm.classList.remove('hidden');
 
@@ -246,9 +266,15 @@
         signupForm.addEventListener('submit', async (e) => {
             e.preventDefault();
 
+            const email = (inviteEmail || emailInput.value).trim();
             const name = nameInput.value.trim();
             const password = passwordInput.value;
             const confirmPassword = confirmPasswordInput.value;
+
+            if (!email) {
+                showError('Por favor, digite seu email!');
+                return;
+            }
 
             // Validar senhas
             if (password !== confirmPassword) {
@@ -272,13 +298,13 @@
 
             try {
                 // Criar usuário no Firebase Auth
-                const userCredential = await createUserWithEmailAndPassword(auth, inviteEmail, password);
+                const userCredential = await createUserWithEmailAndPassword(auth, email, password);
                 const user = userCredential.user;
 
                 // Criar documento do usuário no Firestore
                 await setDoc(doc(db, 'users', user.uid), {
                     name: name,
-                    email: inviteEmail,
+                    email: email,
                     role: 'user',
                     isActive: true,
                     createdAt: new Date().toISOString(),

@@ -156,7 +156,7 @@ export default async function handler(req, res) {
     console.log(`📋 [Cron WhatsApp] Total de alertas encontrados para avaliação: ${alertsToProcess.length}`);
 
     const results = [];
-    const gatewayUrl = process.env.WHATSAPP_GATEWAY_URL || 'http://163.176.13.42:8080';
+    const gatewayUrl = process.env.WHATSAPP_GATEWAY_URL || 'http://163.176.91.130:8081';
     const gatewayApiKey = process.env.WHATSAPP_GATEWAY_API_KEY || 'insightflow123';
 
     for (const alert of alertsToProcess) {

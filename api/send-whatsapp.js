@@ -21,7 +21,7 @@ export default async function handler(req, res) {
     }
 
     // Configuração do Robô Central Oracle Cloud
-    const gatewayUrl = process.env.WHATSAPP_GATEWAY_URL || 'http://163.176.13.42:8080';
+    const gatewayUrl = process.env.WHATSAPP_GATEWAY_URL || 'http://163.176.91.130:8081';
     const gatewayApiKey = process.env.WHATSAPP_GATEWAY_API_KEY || 'insightflow123';
 
     console.log(`📡 [InsightFlow WhatsApp] Enviando para ${phone} via Oracle Gateway (${gatewayUrl})...`);

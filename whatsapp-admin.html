@@ -113,6 +113,22 @@
                         </div>
                         <div id="testMsgFeedback" class="mt-3 text-xs hidden"></div>
                     </div>
+
+                    <!-- Card: Alertas Agendados (Todos os Gestores) -->
+                    <div class="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm">
+                        <div class="flex items-center justify-between mb-4 border-b pb-3">
+                            <div>
+                                <h3 class="text-base font-bold text-gray-900">Alertas Agendados (Todos os Gestores)</h3>
+                                <p class="text-xs text-gray-500">Gerencie ou remova disparos automáticos, inclusive de usuários já excluídos</p>
+                            </div>
+                            <button id="refreshAlertsBtn" class="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-xs font-medium transition-all">
+                                <i class="fas fa-sync-alt mr-1"></i> Atualizar
+                            </button>
+                        </div>
+                        <div id="adminAlertsList" class="space-y-2.5 text-sm">
+                            <p class="text-xs text-gray-500">Carregando alertas...</p>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Coluna 2: Informações da Infraestrutura -->
@@ -156,6 +172,8 @@
     <script type="module">
         import { initSidebar } from './components/sidebar.js';
         import { WhatsAppService } from './services/whatsappService.js';
+        import { db } from './config/firebase.js';
+        import { collection, getDocs, deleteDoc, doc } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
 
         // Inicializar sidebar
         initSidebar('whatsapp-admin');
@@ -268,8 +286,83 @@
             sendTestMsgBtn.innerHTML = '<i class="fab fa-whatsapp text-green-400 mr-1"></i> Enviar Mensagem de Teste';
         });
 
+        // Carregar todos os alertas agendados (incluindo órfãos de usuários excluídos)
+        const adminAlertsList = document.getElementById('adminAlertsList');
+        const refreshAlertsBtn = document.getElementById('refreshAlertsBtn');
+
+        async function loadAllScheduledAlerts() {
+            if (!adminAlertsList) return;
+            adminAlertsList.innerHTML = '<p class="text-xs text-gray-500">Carregando alertas...</p>';
+            try {
+                const [alertsSnap, usersSnap] = await Promise.all([
+                    getDocs(collection(db, 'whatsapp_alerts')),
+                    getDocs(collection(db, 'users')).catch(() => null)
+                ]);
+
+                const activeUserIds = new Set();
+                if (usersSnap) {
+                    usersSnap.forEach(u => activeUserIds.add(u.id));
+                }
+
+                const alerts = [];
+                alertsSnap.forEach(d => {
+                    if (d.id.startsWith('_tokens_') || d.id === '_sheets_sync_config') return;
+                    const data = d.data();
+                    alerts.push({ id: d.id, ...data });
+                });
+
+                if (alerts.length === 0) {
+                    adminAlertsList.innerHTML = '<p class="text-xs text-gray-500">Nenhum alerta agendado encontrado.</p>';
+                    return;
+                }
+
+                adminAlertsList.innerHTML = alerts.map(a => {
+                    const isOrphan = usersSnap && a.userId && !activeUserIds.has(a.userId);
+                    const schedulesText = Array.isArray(a.schedules) && a.schedules.length > 0
+                        ? a.schedules.map(s => (typeof s === 'string' ? s : s.time || '')).filter(Boolean).join(', ')
+                        : 'Sem horários';
+                    const safeLabel = (a.managerName || a.phone || a.id).replace(/'/g, "\\'");
+
+                    return `
+                        <div class="flex items-center justify-between p-3 rounded-xl border ${isOrphan ? 'border-red-200 bg-red-50/60' : 'border-gray-200 bg-gray-50'}">
+                            <div class="min-w-0 pr-3">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="font-semibold text-gray-900 text-xs">${a.managerName || 'Sem nome'}</span>
+                                    <span class="text-xs text-gray-600">${a.phone || 'Sem telefone'}</span>
+                                    ${isOrphan ? '<span class="px-2 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-semibold">Usuário excluído</span>' : ''}
+                                    ${a.active === false ? '<span class="px-2 py-0.5 rounded bg-gray-200 text-gray-700 text-[10px] font-semibold">Pausado</span>' : '<span class="px-2 py-0.5 rounded bg-green-100 text-green-700 text-[10px] font-semibold">Ativo</span>'}
+                                </div>
+                                <p class="text-[11px] text-gray-500 mt-0.5">Horários: ${schedulesText}</p>
+                            </div>
+                            <button onclick="deleteScheduledAlert('${a.id}', '${safeLabel}')" class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-medium shrink-0 transition-all">
+                                <i class="fas fa-trash mr-1"></i> Excluir
+                            </button>
+                        </div>
+                    `;
+                }).join('');
+            } catch (err) {
+                console.error('Erro ao listar alertas:', err);
+                adminAlertsList.innerHTML = `<p class="text-xs text-red-600">Erro ao carregar alertas: ${err.message}</p>`;
+            }
+        }
+
+        window.deleteScheduledAlert = async (alertId, label) => {
+            if (!confirm(`Deseja excluir permanentemente o alerta de "${label}"?\n\nEle deixará de receber mensagens no WhatsApp imediatamente.`)) {
+                return;
+            }
+            try {
+                await deleteDoc(doc(db, 'whatsapp_alerts', alertId));
+                loadAllScheduledAlerts();
+            } catch (err) {
+                alert('Erro ao excluir alerta: ' + err.message);
+            }
+        };
+
+        if (refreshAlertsBtn) refreshAlertsBtn.addEventListener('click', loadAllScheduledAlerts);
+
         // Inicializar
         loadConfig();
+        loadAllScheduledAlerts();
     </script>
 </body>
 </html>

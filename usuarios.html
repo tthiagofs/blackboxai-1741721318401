@@ -929,7 +929,19 @@
                     console.warn('⚠️ [deleteUser] Aviso ao deletar templates:', e.message);
                 }
 
-                // 3. Deletar o documento do usuário
+                // 3. Limpar alertas e tokens de WhatsApp do usuário (para parar disparos do cron)
+                try {
+                    const alertsQuery = query(collection(db, 'whatsapp_alerts'), where('userId', '==', userId));
+                    const alertsSnap = await getDocs(alertsQuery);
+                    for (const alertDoc of alertsSnap.docs) {
+                        await deleteDoc(doc(db, 'whatsapp_alerts', alertDoc.id));
+                    }
+                    await deleteDoc(doc(db, 'whatsapp_alerts', `_tokens_${userId}`)).catch(() => {});
+                } catch (e) {
+                    console.warn('⚠️ [deleteUser] Aviso ao limpar whatsapp_alerts:', e.message);
+                }
+
+                // 4. Deletar o documento do usuário
                 await deleteDoc(doc(db, 'users', userId));
                 
                 console.log('✅ [deleteUser] Usuário excluído com sucesso!');
